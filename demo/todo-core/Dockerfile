@@ -1,32 +1,25 @@
 # ---- Build stage ----
 FROM golang:1.26-alpine AS builder
 
-WORKDIR /app
+WORKDIR /src
 
-# Install git (needed for go mod)
-RUN apk add --no-cache git
-
-# Cache dependencies first
+# Download modules first so this layer is cached until go.mod/go.sum change.
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy source
 COPY . .
 
-# Build binary
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o app .
+# Static binary (no cgo); SQL migrations are embedded via go:embed.
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w" -o /out/todo-core ./cmd/server
 
 # ---- Runtime stage ----
-FROM alpine:3.19
+# distroless/static: no shell or package manager, non-root user (uid 65532).
+FROM gcr.io/distroless/static-debian12:nonroot
 
-WORKDIR /app
-
-# Add CA certs (important for real-world apps)
-RUN apk add --no-cache ca-certificates
-
-# Copy binary from builder
-COPY --from=builder /app/app .
+COPY --from=builder /out/todo-core /todo-core
 
 EXPOSE 8080
+USER nonroot:nonroot
 
-CMD ["./app"]
+ENTRYPOINT ["/todo-core"]
