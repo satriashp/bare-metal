@@ -19,4 +19,4 @@ images:
   - name: registry.satriashp.site/backend-todo
     newTag: '7a6619f'
   - name: registry.satriashp.site/frontend-todo
-    newTag: 'main'
+    newTag: '5999b2a'
