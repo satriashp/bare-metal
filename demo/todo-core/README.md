@@ -158,18 +158,57 @@ and are deployed by Argo CD into the `todo` namespace:
 
 ## CI/CD
 
-[`CI/Jenkinsfile`](../../CI/Jenkinsfile) runs only when files under
-`demo/todo-core/` change:
+[`CI/Jenkinsfile`](../../CI/Jenkinsfile) runs as a Multibranch Pipeline job:
 
 ```text
 push to main ─► Test ─► Build & push image ─► Deploy (GitOps)
                gofmt     kaniko → registry      commit newTag=<short sha>
-               go vet    tags: <sha>, main      to kustomization.yaml
+               go vet    tags: see below        to kustomization.yaml
                go test                                │
                                                       ▼
                                     Argo CD syncs and rolls the Deployment
 ```
 
-Images are tagged with the short commit SHA, so every deploy is traceable to
-a commit. The deploy commit only touches `gitops/`, so it does not trigger
-another build.
+**When stages run:**
+
+| Trigger                    | Branch | Test | Build & push | Deploy |
+| -------------------------- | ------ | ---- | ------------ | ------ |
+| Push, `demo/todo-core/**` changed | `main` | ✅ | ✅ | ✅ |
+| Push, `demo/todo-core/**` changed | other  | ✅ | — | — |
+| Push, other files only     | any    | —    | —            | —      |
+| Manual **Build Now**       | `main` | ✅   | ✅           | ✅     |
+| Manual **Build Now**       | other  | ✅   | ✅           | —      |
+
+A manual run ignores the changeset (it has none), so it always tests and
+builds. Only `main` ever changes what runs in the cluster.
+
+**Image tags** pushed to `registry.satriashp.site/backend-todo`:
+
+| Tag            | When                                                        |
+| -------------- | ----------------------------------------------------------- |
+| `<short sha>`  | Always. Immutable; this is the tag Deploy writes to git.    |
+| `<branch>`     | Always, sanitized for Docker (`feature/login` → `feature-login`). |
+| `<git tag>`    | When the built commit has a git tag (highest version if several). |
+| `latest`       | Only together with `<git tag>`.                             |
+
+To publish a release image, push the git tag and then run **Build Now** on
+that branch; pushing a tag alone does not start a build:
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+The deploy commit only touches `gitops/`, so it does not trigger another
+build.
+
+**Webhooks:** `jenkins.satriashp.site` resolves only on the local network,
+so GitHub cannot reach Jenkins directly. Push events go through a
+[smee.io](https://smee.io) channel, and a `gosmee` client in the cluster
+([`smee-client.yaml`](../../gitops/argocd/apps/jenkins/smee-client.yaml))
+forwards them to Jenkins at `/github-webhook/`. The connection is outbound
+only; no port is exposed.
+
+**Credentials:** the Jenkins credential `github-push` needs a GitHub token
+with **Contents: read/write** (fetch tags, push the deploy commit) and
+**Commit statuses: read/write** (build status on commits) on
+`satriashp/bare-metal`.
