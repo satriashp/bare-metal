@@ -26,16 +26,20 @@ spec:
       }
 
       steps {
-        dir('demo/backend-todo') {
+        dir('demo/todo-core') {
           container('kaniko') {
+            // Tag every build with the short commit SHA so images are
+            // immutable and traceable; also move the `main` tag along.
             sh '''
+              TAG=$(echo "$GIT_COMMIT" | cut -c1-7)
               /kaniko/executor --context=. \
               --image-fs-extract-retry=5 \
               --cache=true \
               --cache-ttl=168h \
               --cache-repo=registry.satriashp.site/kaniko-cache \
               --compressed-caching=false \
-              --destination=registry.satriashp.site/backend-todo:0.1.0
+              --destination=registry.satriashp.site/backend-todo:${TAG} \
+              --destination=registry.satriashp.site/backend-todo:main
             '''
           }
         }
