@@ -3,17 +3,13 @@
 # tasks file for nomad
 
 - name: Check existing nomad version
-  shell: "/usr/local/bin/nomad --version | awk 'NR==1 { gsub('v', '', $2); print $2 }'"
+  ansible.builtin.command: /usr/local/bin/nomad version
   register: nomad_version_output
   failed_when: false
   changed_when: false
 
-- name: Debug installed version
-  debug:
-    msg: "Installed: {{ nomad_version_output.stdout }}"
-
-- name: Instance nomad when not exists
-  when: "nomad_version != nomad_version_output.stdout"
+- name: Install nomad when missing or version differs
+  when: "('v' ~ nomad_version) not in (nomad_version_output.stdout | default(''))"
   block:
     - name: Download binary
       ansible.builtin.get_url:
