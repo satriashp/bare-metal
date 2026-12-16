@@ -1,0 +1,43 @@
+# Relays GitHub webhooks into the cluster, since jenkins.satriashp.site only
+# resolves on the local network and GitHub cannot reach it.
+#
+#   GitHub ──webhook──► smee.io channel ◄──outbound SSE── smee-client ──► Jenkins
+#
+# GitHub repo webhook: Payload URL = SMEE_URL below, content type
+# application/json, events Pushes + Pull requests.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smee-client
+  namespace: devops-tools
+  labels:
+    app: smee-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smee-client
+  template:
+    metadata:
+      labels:
+        app: smee-client
+    spec:
+      containers:
+        - name: smee
+          image: node:22-alpine
+          command: ["sh", "-c"]
+          args:
+            - exec npx --yes smee-client --url "$SMEE_URL" --target "$TARGET"
+          env:
+            - name: SMEE_URL
+              value: https://smee.io/cEHSgPOKbmlEe46
+            - name: TARGET
+              value: http://jenkins-service.devops-tools.svc.cluster.local:8080/github-webhook/
+            - name: npm_config_cache
+              value: /tmp/.npm
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
