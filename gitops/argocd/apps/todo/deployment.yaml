@@ -1,0 +1,141 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-todo
+  labels:
+    app.kubernetes.io/name: backend-todo
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend-todo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend-todo
+    spec:
+      # preStop sleep (5s) + app shutdown timeout (20s) fit inside 30s.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      # Runs on EVERY pod start (first deploy, rollout, reschedule after a
+      # node failure), so the app container never starts before PostgreSQL
+      # and the pooler accept connections. No crash loops while the DB boots.
+      initContainers:
+        - name: wait-for-db
+          image: postgres:17-alpine
+          command:
+            - sh
+            - -c
+            - |
+              # -U is required: uid 65532 has no /etc/passwd entry, and without a
+              # username libpq returns "no attempt" instead of probing the server.
+              until pg_isready -U todo -h todo-db-rw -p 5432 -t 2 \
+                 && pg_isready -U todo -h todo-db-pooler-rw -p 5432 -t 2; do
+                echo "waiting for todo-db and its pooler..."
+                sleep 2
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+
+      containers:
+        - name: backend-todo
+          # Tag is set by kustomization.yaml (images.newTag).
+          image: registry.satriashp.site/backend-todo
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: todo-db-pooler-rw
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_SSLMODE
+              value: require
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: todo-db-app
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: todo-db-app
+                  key: password
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: todo-db-app
+                  key: dbname
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            # Give kube-proxy/Traefik time to drop this pod from endpoints
+            # before the app stops accepting connections on SIGTERM.
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-todo
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: backend-todo
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Keep at least one replica up during node drains (e.g. kubeadm upgrades).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-todo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend-todo

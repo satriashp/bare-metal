@@ -17,13 +17,8 @@ spec:
         - path:
             type: PathPrefix
             value: /
-
-      filters:
-        - type: ExtensionRef
-          extensionRef:
-            group: traefik.io
-            kind: Middleware
-            name: registry-custom-headers
+      # CORS response headers are set by the registry itself
+      # (REGISTRY_HTTP_HEADERS_* in manifest.yaml).
       backendRefs:
         - group: ""
           kind: Service
@@ -69,17 +64,3 @@ spec:
   to:
     - group: ""
       kind: Service
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: registry-custom-headers
-  namespace: traefik
-spec:
-  headers:
-    customRequestHeaders:
-      Access-Control-Allow-Origin: "[https://registry.satriashp.site]"
-      Access-Control-Allow-Methods: "[HEAD,GET,OPTIONS,DELETE]"
-      Access-Control-Allow-Credentials: "[true]"
-      Access-Control-Allow-Headers: "[Authorization,Accept,Cache-Control]"
-      Access-Control-Expose-Headers: "[Docker-Content-Digest]"

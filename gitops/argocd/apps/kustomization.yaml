@@ -12,3 +12,5 @@ resources:
   - blackbox-exporter/application.yaml
   - cnpg/application.yaml
   - jenkins/application.yaml
+  - casaos/application.yaml
+  - todo/application.yaml

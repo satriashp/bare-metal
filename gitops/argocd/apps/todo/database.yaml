@@ -1,0 +1,63 @@
+# PostgreSQL managed by CloudNativePG.
+#
+# Ordering on first deploy (Argo CD sync waves):
+#   wave 0  Cluster  - Argo CD's built-in CNPG health check keeps the sync
+#                      waiting until phase is "Cluster in healthy state"
+#   wave 1  Pooler   - PgBouncer in front of the primary
+#   wave 2  app      - see deployment.yaml
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: todo-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  # One primary + one streaming replica; CNPG fails over automatically.
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+
+  # CNPG creates the "todo" database owned by the "todo" role and stores the
+  # generated credentials in Secret "todo-db-app" (keys: username, password,
+  # dbname, host, port, uri). The app reads that Secret; no password in git.
+  bootstrap:
+    initdb:
+      database: todo
+      owner: todo
+
+  storage:
+    storageClass: longhorn
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+  # Spread primary and replica across nodes.
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  # The Service created for the pooler has the same name.
+  name: todo-db-pooler-rw
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  cluster:
+    name: todo-db
+  instances: 2
+  type: rw
+  pgbouncer:
+    # Session mode: lib/pq sends Parse/Bind in separate round trips, which
+    # breaks under transaction pooling. Session mode still caps server
+    # connections and hides primary failovers from the app.
+    poolMode: session
+    parameters:
+      max_client_conn: "200"
+      default_pool_size: "20"

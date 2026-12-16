@@ -1,3 +1,16 @@
+// CI/CD for demo/todo-core
+//
+//   push to main ──► Test ──► Build & push image (kaniko) ──► Deploy
+//                                                              │
+//        Argo CD syncs the "todo" app ◄── commit newTag=<sha> ─┘
+//
+// Requirements:
+//   - Multibranch Pipeline job (the `branch` condition needs BRANCH_NAME).
+//   - Jenkins credential "github-push": username + GitHub token with
+//     Contents: read/write on satriashp/bare-metal (used by "Deploy").
+//
+// The Deploy commit only touches gitops/, so the changeset condition below
+// does not match it and no build loop is created.
 pipeline {
   agent {
     kubernetes {
@@ -6,6 +19,11 @@ apiVersion: v1
 kind: Pod
 spec:
   containers:
+  - name: golang
+    image: golang:1.26-alpine
+    command:
+      - cat
+    tty: true
   - name: kaniko
     image: gcr.io/kaniko-project/executor:debug
     command:
@@ -17,27 +35,91 @@ spec:
 
   options {
     ansiColor('xterm')
+    disableConcurrentBuilds()
+  }
+
+  environment {
+    APP_DIR       = 'demo/todo-core'
+    IMAGE         = 'registry.satriashp.site/backend-todo'
+    KUSTOMIZATION = 'gitops/argocd/apps/todo/kustomization.yaml'
   }
 
   stages {
-    stage('Build main') {
+    stage('Test') {
       when {
-        branch 'main'
+        changeset 'demo/todo-core/**'
       }
-
       steps {
-        dir('demo/backend-todo') {
-          container('kaniko') {
+        dir(env.APP_DIR) {
+          container('golang') {
             sh '''
+              export CGO_ENABLED=0
+              test -z "$(gofmt -l .)" || { echo "gofmt needed:"; gofmt -l .; exit 1; }
+              go vet ./...
+              go test ./...
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Build & push image') {
+      when {
+        allOf {
+          branch 'main'
+          changeset 'demo/todo-core/**'
+        }
+      }
+      steps {
+        dir(env.APP_DIR) {
+          container('kaniko') {
+            // Immutable short-SHA tag for deploys; `main` tag for convenience.
+            sh '''
+              TAG=$(echo "$GIT_COMMIT" | cut -c1-7)
               /kaniko/executor --context=. \
               --image-fs-extract-retry=5 \
               --cache=true \
               --cache-ttl=168h \
               --cache-repo=registry.satriashp.site/kaniko-cache \
               --compressed-caching=false \
-              --destination=registry.satriashp.site/backend-todo:0.1.0
+              --destination=${IMAGE}:${TAG} \
+              --destination=${IMAGE}:main
             '''
           }
+        }
+      }
+    }
+
+    stage('Deploy (GitOps)') {
+      when {
+        allOf {
+          branch 'main'
+          changeset 'demo/todo-core/**'
+        }
+      }
+      steps {
+        // Runs in the default jnlp container, which ships git.
+        withCredentials([gitUsernamePassword(credentialsId: 'github-push')]) {
+          sh '''
+            TAG=$(echo "$GIT_COMMIT" | cut -c1-7)
+            git config user.name  "jenkins"
+            git config user.email "jenkins@satriashp.site"
+
+            git fetch origin main
+            git checkout -B main origin/main
+
+            # Quoted so an all-digit SHA (e.g. 1234567) stays a YAML string.
+            sed -i "s|newTag: .*|newTag: '${TAG}'|" "$KUSTOMIZATION"
+
+            if git diff --quiet; then
+              echo "kustomization already at ${TAG}, nothing to deploy"
+              exit 0
+            fi
+
+            git commit -am "deploy(todo): backend-todo ${TAG}"
+            # One retry in case someone pushed to main meanwhile.
+            git push origin main || { git pull --rebase origin main && git push origin main; }
+          '''
         }
       }
     }

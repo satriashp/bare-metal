@@ -1,0 +1,4 @@
+resources:
+  - service.yaml
+  - jellyfin.yaml
+  - photo-prism.yaml

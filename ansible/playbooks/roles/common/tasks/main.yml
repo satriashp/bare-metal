@@ -38,19 +38,19 @@
         update_cache: true
 
     - name: Redhat
-      when: ansible_facts['os_family'] == 'Redhat'
+      when: ansible_facts['os_family'] == 'RedHat'
       ansible.builtin.dnf:
         name:
           - vim
           - unzip
           - jq
-          - dnsutils
+          - bind-utils
         state: present
         update_cache: true
 
 - name: Fix missing /run/systemd/resolve/resolv.conf on RHEL
   become: true
-  when: ansible_facts['os_family'] == 'Redhat'
+  when: ansible_facts['os_family'] == 'RedHat'
   block:
     - name: Ensure /run/systemd/resolve directory exists
       ansible.builtin.file:

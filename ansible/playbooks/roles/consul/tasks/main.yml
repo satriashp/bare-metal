@@ -2,13 +2,13 @@
 # tasks file for consul
 
 - name: Check existing consul version
-  shell: "/usr/local/bin/consul --version | awk 'NR==1 { gsub('v', '', $2); print $2 }'"
+  ansible.builtin.command: /usr/local/bin/consul version
   register: consul_version_output
   failed_when: false
   changed_when: false
 
-- name: Install consule when not exists
-  when: "consul_version not in consul_version_output.stdout"
+- name: Install consul when missing or version differs
+  when: "('v' ~ consul_version) not in (consul_version_output.stdout | default(''))"
   block:
     - name: Download binary
       ansible.builtin.get_url:
