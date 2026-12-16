@@ -1,2 +1,2 @@
-resources:
-  - factorio/application.yaml
+resources: []
+  # - factorio/application.yaml
