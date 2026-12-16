@@ -13,3 +13,4 @@ resources:
   - cnpg/application.yaml
   - jenkins/application.yaml
   - casaos/application.yaml
+  - todo/application.yaml

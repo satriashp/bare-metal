@@ -1,0 +1,17 @@
+namespace: todo
+
+resources:
+  - database.yaml
+  - deployment.yaml
+  - httproute.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: todo
+    includeSelectors: false
+
+# Jenkins rewrites newTag to the short commit SHA after each image push
+# (see CI/Jenkinsfile, stage "Deploy"). Argo CD then rolls the Deployment.
+images:
+  - name: registry.satriashp.site/backend-todo
+    newTag: 'main'
