@@ -17,10 +17,10 @@ spec:
     spec:
       containers:
         - name: blackbox-exporter
-          image: quay.io/prometheus/blackbox-exporter:latest
+          image: quay.io/prometheus/blackbox-exporter:v0.27.0
           securityContext:
             capabilities:
-              add: [ NEW_RAW ]
+              add: ["NET_RAW"]
 ---
 apiVersion: v1
 kind: Service
