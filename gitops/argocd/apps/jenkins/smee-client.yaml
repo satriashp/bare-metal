@@ -1,10 +1,14 @@
 # Relays GitHub webhooks into the cluster, since jenkins.satriashp.site only
 # resolves on the local network and GitHub cannot reach it.
 #
-#   GitHub ──webhook──► smee.io channel ◄──outbound SSE── smee-client ──► Jenkins
+#   GitHub ──webhook──► smee.io channel ◄──outbound SSE── gosmee ──► Jenkins
 #
-# GitHub repo webhook: Payload URL = SMEE_URL below, content type
+# GitHub repo webhook: Payload URL = the smee.io channel below, content type
 # application/json, events Pushes + Pull requests.
+#
+# gosmee is used instead of the npm smee-client because smee-client dropped
+# the trailing slash of the target; Jenkins then redirected the POST, the
+# client re-sent it as a GET, and Jenkins answered 405.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,21 +27,16 @@ spec:
         app: smee-client
     spec:
       containers:
-        - name: smee
-          image: node:22-alpine
-          command: ["sh", "-c"]
+        - name: gosmee
+          image: ghcr.io/chmouel/gosmee:latest
           args:
-            - exec npx --yes smee-client --url "$SMEE_URL" --target "$TARGET"
-          env:
-            - name: SMEE_URL
-              value: https://smee.io/cEHSgPOKbmlEe46
-            - name: TARGET
-              value: http://jenkins-service.devops-tools.svc.cluster.local:8080/github-webhook/
-            - name: npm_config_cache
-              value: /tmp/.npm
+            - client
+            - https://smee.io/cEHSgPOKbmlEe46
+            # Keep the trailing slash: /github-webhook (no slash) redirects.
+            - http://jenkins-service.devops-tools.svc.cluster.local:8080/github-webhook/
           resources:
             requests:
               cpu: 10m
-              memory: 64Mi
+              memory: 32Mi
             limits:
-              memory: 256Mi
+              memory: 128Mi
