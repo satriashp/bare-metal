@@ -1,0 +1,175 @@
+// CI/CD for demo/todo-web (frontend). Mirrors CI/Jenkinsfile (backend);
+// set this file as the "Script Path" of a second Multibranch Pipeline job.
+//
+//   push to main ──► Test ──► Build & push image (kaniko) ──► Deploy
+//                                                              │
+//        Argo CD syncs the "todo" app ◄── commit newTag=<sha> ─┘
+//
+// When stages run:
+//   - Push (webhook/scan): only if demo/todo-web/** changed; Build & Deploy
+//     only on main.
+//   - Manual "Build Now" (any branch): always runs Test and Build, ignoring
+//     the changeset (a manual run has no changeset). Deploy still only on main.
+//
+// Image tags pushed by Build:
+//   <short-sha>     always (immutable, used by Deploy)
+//   <branch>        always, sanitized (feature/x -> feature-x)
+//   <git-tag>       if HEAD has a git tag (highest version if several)
+//   latest          only together with <git-tag>
+//
+// Requirements:
+//   - Multibranch Pipeline job (the `branch` condition needs BRANCH_NAME).
+//   - Jenkins credential "github-push": username + GitHub token with
+//     Contents: read/write on satriashp/bare-metal (used to fetch tags and
+//     by "Deploy").
+//
+// The Deploy commit only touches gitops/, so the changeset condition below
+// does not match it and no build loop is created.
+pipeline {
+  agent {
+    kubernetes {
+      yaml """
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+  - name: node
+    image: node:24-alpine
+    command:
+      - cat
+    tty: true
+  - name: kaniko
+    image: gcr.io/kaniko-project/executor:debug
+    command:
+      - /busybox/cat
+    tty: true
+"""
+    }
+  }
+
+  options {
+    ansiColor('xterm')
+    disableConcurrentBuilds()
+  }
+
+  environment {
+    APP_DIR       = 'demo/todo-web'
+    IMAGE         = 'registry.satriashp.site/frontend-todo'
+    KUSTOMIZATION = 'gitops/argocd/apps/todo/kustomization.yaml'
+  }
+
+  stages {
+    stage('Test') {
+      when {
+        anyOf {
+          triggeredBy 'UserIdCause'
+          changeset 'demo/todo-web/**'
+        }
+      }
+      steps {
+        dir(env.APP_DIR) {
+          container('node') {
+            sh '''
+              npm ci --no-audit --no-fund
+              npm run typecheck
+              npm test
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Build & push image') {
+      when {
+        anyOf {
+          triggeredBy 'UserIdCause'
+          allOf {
+            branch 'main'
+            changeset 'demo/todo-web/**'
+          }
+        }
+      }
+      steps {
+        script {
+          // Docker tags allow [A-Za-z0-9_.-], max 128 chars, no leading . or -
+          def sanitize = { String s ->
+            def t = s.replaceAll('[^A-Za-z0-9_.-]', '-').replaceAll('^[.-]+', '')
+            return t.length() > 128 ? t.substring(0, 128) : t
+          }
+          env.BRANCH_TAG = sanitize(env.BRANCH_NAME)
+
+          // Multibranch clones without tags, so fetch them (jnlp container has git).
+          withCredentials([gitUsernamePassword(credentialsId: 'github-push')]) {
+            sh 'git fetch --tags --force origin'
+          }
+          def gitTag = sh(
+            returnStdout: true,
+            script: 'git tag --points-at HEAD | sort -V | tail -n 1'
+          ).trim()
+          env.GIT_TAG = gitTag ? sanitize(gitTag) : ''
+
+          echo "Image tags: short-sha, ${env.BRANCH_TAG}" +
+               (env.GIT_TAG ? ", ${env.GIT_TAG}, latest" : ' (no git tag on HEAD, skipping latest)')
+        }
+        dir(env.APP_DIR) {
+          container('kaniko') {
+            sh '''
+              TAG=$(echo "$GIT_COMMIT" | cut -c1-7)
+              DESTS="--destination=${IMAGE}:${TAG} --destination=${IMAGE}:${BRANCH_TAG}"
+              if [ -n "$GIT_TAG" ]; then
+                DESTS="$DESTS --destination=${IMAGE}:${GIT_TAG} --destination=${IMAGE}:latest"
+              fi
+
+              /kaniko/executor --context=. \
+              --image-fs-extract-retry=5 \
+              --cache=true \
+              --cache-ttl=168h \
+              --cache-repo=registry.satriashp.site/kaniko-cache \
+              --compressed-caching=false \
+              $DESTS
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Deploy (GitOps)') {
+      when {
+        allOf {
+          branch 'main'
+          anyOf {
+            triggeredBy 'UserIdCause'
+            changeset 'demo/todo-web/**'
+          }
+        }
+      }
+      steps {
+        // Runs in the default jnlp container, which ships git.
+        withCredentials([gitUsernamePassword(credentialsId: 'github-push')]) {
+          sh '''
+            TAG=$(echo "$GIT_COMMIT" | cut -c1-7)
+            git config user.name  "jenkins"
+            git config user.email "jenkins@satriashp.site"
+
+            git fetch origin main
+            git checkout -B main origin/main
+
+            # Only the newTag line right after our image name: the same file
+            # also holds the frontend image. Quoted so an all-digit SHA
+            # (e.g. 1234567) stays a YAML string.
+            sed -i "\\|name: ${IMAGE}\$|{n;s|newTag: .*|newTag: '${TAG}'|}" "$KUSTOMIZATION"
+
+            if git diff --quiet; then
+              echo "kustomization already at ${TAG}, nothing to deploy"
+              exit 0
+            fi
+
+            git commit -am "deploy(todo): frontend-todo ${TAG}"
+            # One retry in case someone pushed to main meanwhile.
+            git push origin main || { git pull --rebase origin main && git push origin main; }
+          '''
+        }
+      }
+    }
+  }
+}

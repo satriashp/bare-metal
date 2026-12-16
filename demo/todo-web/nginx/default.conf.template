@@ -1,0 +1,75 @@
+# Rendered at container start by the nginx image's envsubst step into
+# /etc/nginx/conf.d/default.conf. Only variables that exist in the environment
+# are substituted, so nginx's own $host, $uri etc. are left untouched.
+#
+#   API_UPSTREAM   host:port of todo-core (default: backend-todo:8080)
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+
+    root /usr/share/nginx/html;
+
+    # Applies to every response below (no location sets its own add_header,
+    # which would otherwise discard these).
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'" always;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # Liveness/readiness of this container only; never touches the backend.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Same-origin API: /api/todos/... -> todo-core /todos/...
+    # Only the todo endpoints are exposed. todo-core's /healthz, /readyz and
+    # /debug stay reachable inside the cluster only.
+    location /api/todos {
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass http://${API_UPSTREAM};
+
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 20s;
+
+        # todo-core caps bodies at 64 KiB; reject bigger ones here already,
+        # in todo-core's {"error": ...} shape rather than nginx's HTML page.
+        client_max_body_size 64k;
+        error_page 413 = @too_large;
+    }
+
+    location @too_large {
+        default_type application/json;
+        return 413 '{"error":"request body too large"}';
+    }
+
+    location /api/ {
+        default_type application/json;
+        return 404 '{"error":"not found"}';
+    }
+
+    # Vite puts content-hashed files here, so they can be cached for good.
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # Everything else is the single-page app. index.html must always be
+    # revalidated so a new deploy is picked up on the next load.
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}

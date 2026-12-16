@@ -154,8 +154,10 @@ spec:
             git fetch origin main
             git checkout -B main origin/main
 
-            # Quoted so an all-digit SHA (e.g. 1234567) stays a YAML string.
-            sed -i "s|newTag: .*|newTag: '${TAG}'|" "$KUSTOMIZATION"
+            # Only the newTag line right after our image name: the same file
+            # also holds the frontend image. Quoted so an all-digit SHA
+            # (e.g. 1234567) stays a YAML string.
+            sed -i "\\|name: ${IMAGE}\$|{n;s|newTag: .*|newTag: '${TAG}'|}" "$KUSTOMIZATION"
 
             if git diff --quiet; then
               echo "kustomization already at ${TAG}, nothing to deploy"
