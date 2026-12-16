@@ -131,62 +131,69 @@ W0414 15:08:15.763877 1026839 postupgrade.go:203] Using temporary directory /etc
 
 [upgrade] Now please proceed with upgrading the rest of the nodes by following the right order.
 
-# 4. Upgrade kubelet
+# 4. Upgrade kubelet and kubectl on the control-plane
+
+```bash
+# from the control-plane
+kubectl drain control-plane --ignore-daemonsets --delete-emptydir-data
 
 curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubelet
-mv kubelet /usr/local/bin/kubelet
-chmod +x /usr/local/bin/kubelet
-systemctl restart kubelet.service
-
-## kubectl upgrade
 curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubectl
-mv kubectl /usr/local/bin/kubectl
-chmod +x /usr/local/bin/kubectl
+sudo install -m 0755 kubelet kubectl /usr/local/bin/
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
 
-# 5. Upgrade remaining nodes
+kubectl uncordon control-plane
+```
 
-# ################### worker-node-01 ###################
-## kubeadm
-curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubeadm
-mv kubeadm /usr/local/bin/kubeadm
-chmod +x /usr/local/bin/kubeadm
+# 5. Upgrade worker nodes (one at a time)
 
-## drain node
+## worker-node-01
+
+```bash
+# [control-plane] evict workloads
 kubectl drain worker-node-01 --ignore-daemonsets --delete-emptydir-data
 
-## upgrade apply
-kubeadm upgrade node --kubeconfig /etc/kubernetes/admin.conf
-
-## kubelet upgrade
-curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubelet
-mv kubelet /usr/local/bin/kubelet
-chmod +x /usr/local/bin/kubelet
-systemctl restart kubelet.service
-
-## kubectl upgrade
-curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubectl
-mv kubectl /usr/local/bin/kubectl
-chmod +x /usr/local/bin/kubectl
-
-# ################### worker-node-02 ###################
-## kubeadm
+# [worker-node-01] upgrade kubeadm, then the local kubelet config
 curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubeadm
-mv kubeadm /usr/local/bin/kubeadm
-chmod +x /usr/local/bin/kubeadm
+sudo install -m 0755 kubeadm /usr/local/bin/kubeadm
+sudo kubeadm upgrade node
 
-## drain node
+# [worker-node-01] upgrade kubelet and kubectl
+curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubelet
+curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubectl
+sudo install -m 0755 kubelet kubectl /usr/local/bin/
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
+
+# [control-plane] bring the node back
+kubectl uncordon worker-node-01
+```
+
+## worker-node-02
+
+```bash
+# [control-plane] evict workloads
 kubectl drain worker-node-02 --ignore-daemonsets --delete-emptydir-data
 
-## upgrade apply
-kubeadm upgrade node --kubeconfig /etc/kubernetes/admin.conf
+# [worker-node-02] upgrade kubeadm, then the local kubelet config
+curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubeadm
+sudo install -m 0755 kubeadm /usr/local/bin/kubeadm
+sudo kubeadm upgrade node
 
-## kubelet upgrade
+# [worker-node-02] upgrade kubelet and kubectl
 curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubelet
-mv kubelet /usr/local/bin/kubelet
-chmod +x /usr/local/bin/kubelet
-systemctl restart kubelet.service
-
-## kubectl upgrade
 curl -LO https://dl.k8s.io/release/v1.35.3/bin/linux/amd64/kubectl
-mv kubectl /usr/local/bin/kubectl
-chmod +x /usr/local/bin/kubectl
+sudo install -m 0755 kubelet kubectl /usr/local/bin/
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
+
+# [control-plane] bring the node back
+kubectl uncordon worker-node-02
+```
+
+# 6. Verify
+
+```bash
+kubectl get nodes -o wide   # every node should report the new version and Ready
+```
