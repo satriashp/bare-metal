@@ -12,7 +12,7 @@
         url: https://github.com/containerd/containerd/releases/download/v{{ cri_version }}/containerd-{{ cri_version }}-linux-{{ cri_arch }}.tar.gz
         dest: /tmp/containerd.tar.gz
         mode: "0644"
-        checksum: sha256:b9626a94ab93b00bcbcbf13d98deef972c6fb064690e57940632df54ad39ee71
+        checksum: "sha256:https://github.com/containerd/containerd/releases/download/v{{ cri_version }}/containerd-{{ cri_version }}-linux-{{ cri_arch }}.tar.gz.sha256sum"
 
     - name: Extract containerd.tar.gz
       ansible.builtin.unarchive:
@@ -23,7 +23,7 @@
 
     - name: Create systemd unit file
       ansible.builtin.get_url:
-        url: https://raw.githubusercontent.com/containerd/containerd/main/containerd.service
+        url: https://raw.githubusercontent.com/containerd/containerd/v{{ cri_version }}/containerd.service
         dest: /etc/systemd/system/containerd.service
         mode: "0644"
 
