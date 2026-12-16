@@ -9,16 +9,16 @@ Jenkins → registry → GitOps delivery loop on a bare-metal kubeadm cluster.
 
 All responses are JSON. Errors always have the shape `{"error": "..."}`.
 
-| Method | Path | Description | Success |
-|---|---|---|---|
-| `GET` | `/todos` | List todos, newest first (`[]` when empty) | `200` |
-| `POST` | `/todos` | Create a todo: `{"text": "buy milk"}` | `201` + `Location` header |
-| `GET` | `/todos/{id}` | Get one todo | `200` |
-| `PATCH` | `/todos/{id}` | Update `text` and/or `done`: `{"done": true}` | `200` |
-| `DELETE` | `/todos/{id}` | Delete a todo | `204` |
-| `GET` | `/healthz` | Liveness: the process is serving HTTP | `200` |
-| `GET` | `/readyz` | Readiness: the database answers a ping | `200` / `503` |
-| `GET` | `/debug` | Goroutine count | `200` |
+| Method   | Path          | Description                                   | Success                   |
+| -------- | ------------- | --------------------------------------------- | ------------------------- |
+| `GET`    | `/todos`      | List todos, newest first (`[]` when empty)    | `200`                     |
+| `POST`   | `/todos`      | Create a todo: `{"text": "buy milk"}`         | `201` + `Location` header |
+| `GET`    | `/todos/{id}` | Get one todo                                  | `200`                     |
+| `PATCH`  | `/todos/{id}` | Update `text` and/or `done`: `{"done": true}` | `200`                     |
+| `DELETE` | `/todos/{id}` | Delete a todo                                 | `204`                     |
+| `GET`    | `/healthz`    | Liveness: the process is serving HTTP         | `200`                     |
+| `GET`    | `/readyz`     | Readiness: the database answers a ping        | `200` / `503`             |
+| `GET`    | `/debug`      | Goroutine count                               | `200`                     |
 
 ```bash
 curl -s -X POST localhost:8080/todos -d '{"text":"buy milk"}'
@@ -66,14 +66,14 @@ docker build -t todo-core .   # ~16 MB, distroless, runs as non-root
 
 ## Configuration
 
-| Variable | Default | Notes |
-|---|---|---|
-| `DB_HOST` | `localhost` | In Kubernetes: the PgBouncer pooler, `todo-db-pooler-rw` |
-| `DB_PORT` | `5432` | |
-| `DB_USER` | `postgres` | In Kubernetes: from the CNPG Secret `todo-db-app` |
-| `DB_PASSWORD` | `postgres` | In Kubernetes: from the CNPG Secret `todo-db-app` |
-| `DB_NAME` | `todo` | In Kubernetes: from the CNPG Secret `todo-db-app` |
-| `DB_SSLMODE` | `disable` | Kubernetes sets `require` |
+| Variable      | Default     | Notes                                                    |
+| ------------- | ----------- | -------------------------------------------------------- |
+| `DB_HOST`     | `localhost` | In Kubernetes: the PgBouncer pooler, `todo-db-pooler-rw` |
+| `DB_PORT`     | `5432`      |                                                          |
+| `DB_USER`     | `postgres`  | In Kubernetes: from the CNPG Secret `todo-db-app`        |
+| `DB_PASSWORD` | `postgres`  | In Kubernetes: from the CNPG Secret `todo-db-app`        |
+| `DB_NAME`     | `todo`      | In Kubernetes: from the CNPG Secret `todo-db-app`        |
+| `DB_SSLMODE`  | `disable`   | Kubernetes sets `require`                                |
 
 The connection string is built with `net/url`, so passwords containing
 spaces, `@`, `/` or quotes work without escaping.
