@@ -66,6 +66,10 @@ spec:
             # IMPORTANT: If you have records that you manage manually in Pi-hole, set
             # the policy to upsert-only so they do not get deleted.
             - --policy=sync
+            # Records managed by hand in Pi-hole (Local DNS -> DNS Records).
+            # Without this, sync deletes them because the noop registry can't
+            # tell which records external-dns owns.
+            - --exclude-domains=k8s.satriashp.site
             - --provider=pihole
             # Switch to pihole V6 API
             - --pihole-api-version=6
