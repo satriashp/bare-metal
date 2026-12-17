@@ -16,6 +16,6 @@ labels:
 # the newTag line directly below its own image name, so keep that order.
 images:
   - name: registry.satriashp.site/backend-todo
-    newTag: '7a6619f'
+    newTag: 'c209117'
   - name: registry.satriashp.site/frontend-todo
     newTag: 'c209117'
