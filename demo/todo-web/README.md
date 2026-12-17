@@ -1,8 +1,10 @@
 # todo-web
 
-Web frontend for [todo-core](../todo-core/). It is a React + TypeScript single-page
-app built with Vite and served by unprivileged nginx. There is no authentication
-yet: every visitor sees and edits the same list.
+Web frontend for [todo-core](../todo-core/), and the only public way in: the
+backend has no route of its own and is reachable only inside the cluster. It
+is a React + TypeScript single-page app built with Vite and served by
+unprivileged nginx. There is no authentication yet: every visitor sees and
+edits the same list.
 
 Features: add todos, mark them done or not done, edit with a double-click
 (Enter saves, Esc cancels, an empty text deletes), delete them, filter

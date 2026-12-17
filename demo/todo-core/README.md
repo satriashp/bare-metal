@@ -153,8 +153,11 @@ and are deployed by Argo CD into the `todo` namespace:
   Bind in separate round trips, which breaks under transaction pooling.
 - **App:** 2 replicas, a PodDisruptionBudget, resource limits, non-root, a
   read-only root filesystem and all capabilities dropped.
-- **Routing:** Gateway API `HTTPRoute`s on the shared Traefik gateway, with
-  HTTP → HTTPS redirect, at `backend-todo.satriashp.site`.
+- **Routing:** internal only. The API is not exposed through the gateway; it
+  is reachable in the cluster as the ClusterIP Service `backend-todo:8080`.
+  Public traffic arrives through the [todo-web](../todo-web/) frontend, whose
+  nginx forwards only `/api/todos*` to it. For ad-hoc access use
+  `kubectl -n todo port-forward svc/backend-todo 8080`.
 
 ## CI/CD
 

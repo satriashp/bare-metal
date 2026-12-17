@@ -3,7 +3,6 @@ namespace: todo
 resources:
   - database.yaml
   - deployment.yaml
-  - httproute.yaml
   - frontend.yaml
 
 labels:
