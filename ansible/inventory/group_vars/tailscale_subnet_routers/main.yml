@@ -1,0 +1,14 @@
+---
+tailscale_advertise_routes:
+  - 10.0.0.0/16
+
+# Must match tagOwners/autoApprovers in the tailnet policy
+# (see playbooks/roles/tailscale/files/policy-snippet.hujson).
+# The auth key must be allowed to apply this tag.
+tailscale_advertise_tags:
+  - tag:subnet-router
+
+# Resolve *.satriashp.site through Pi-hole (external-dns writes records there).
+tailscale_split_dns:
+  satriashp.site:
+    - 10.0.0.2

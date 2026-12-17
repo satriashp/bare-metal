@@ -1,0 +1,34 @@
+---
+# defaults file for tailscale
+
+# Auth key from https://login.tailscale.com/admin/settings/keys
+# Keep the real value in the vault (vault_tailscale_authkey).
+tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
+
+# Name shown in the Tailscale admin console.
+tailscale_hostname: "{{ inventory_hostname }}"
+
+# Subnets to expose to the tailnet. Defaults to the node's own LAN.
+tailscale_advertise_routes:
+  - "{{ ansible_facts.default_ipv4.network }}/{{ ansible_facts.default_ipv4.prefix }}"
+
+# Leave false on nodes that manage their own resolv.conf (consul/dnsmasq),
+# otherwise MagicDNS overwrites it.
+tailscale_accept_dns: false
+
+# Tags (e.g. ["tag:subnet-router"]) let ACL autoApprovers approve routes
+# without clicking in the admin console. Only applied on first login.
+tailscale_advertise_tags: []
+
+# Enable Tailscale SSH on the node.
+tailscale_ssh: false
+
+# Split DNS: send lookups for these domains to the given nameservers.
+# Managed through the Tailscale API, so it needs an API key
+# (https://login.tailscale.com/admin/settings/keys) in vault_tailscale_api_key.
+# Only the domains listed here are touched; others in the tailnet are left alone.
+# Example: { "satriashp.site": ["10.0.0.2"] }
+tailscale_split_dns: {}
+tailscale_api_key: "{{ vault_tailscale_api_key | default('') }}"
+# "-" means the tailnet the API key belongs to.
+tailscale_tailnet: "-"

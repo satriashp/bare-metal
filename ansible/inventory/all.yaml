@@ -10,3 +10,7 @@ all:
           ansible_host: 10.0.1.2
         worker-node-02:
           ansible_host: 10.0.1.3
+    # Nodes that expose the LAN to the tailnet. Add a second host for failover.
+    tailscale_subnet_routers:
+      hosts:
+        control-plane:

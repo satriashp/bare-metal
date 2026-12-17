@@ -1,0 +1,7 @@
+---
+- name: Expose the home LAN through a Tailscale subnet router
+  hosts: tailscale_subnet_routers
+  become: true
+  gather_facts: true
+  roles:
+    - role: tailscale

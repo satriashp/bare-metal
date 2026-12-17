@@ -1,0 +1,57 @@
+---
+# Runs once, from the control machine, against the Tailscale API.
+- name: Configure tailscale split DNS
+  delegate_to: localhost
+  run_once: true
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    tailscale_split_dns_url: "https://api.tailscale.com/api/v2/tailnet/{{ tailscale_tailnet }}/dns/split-dns"
+  block:
+    - name: Require an API key
+      ansible.builtin.assert:
+        that: tailscale_api_key | length > 0
+        fail_msg: >-
+          tailscale_split_dns is set but no API key is available.
+          Add vault_tailscale_api_key with: ansible-vault edit inventory/group_vars/all/vault.yml
+        quiet: true
+
+    - name: Read current split DNS
+      ansible.builtin.uri:
+        url: "{{ tailscale_split_dns_url }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ tailscale_api_key }}"
+        return_content: true
+      register: tailscale_split_dns_current
+      no_log: true
+
+    - name: Work out which domains need updating
+      ansible.builtin.set_fact:
+        tailscale_split_dns_changes: >-
+          {{ tailscale_split_dns_changes | default({}) | combine({item.key: item.value}) }}
+      loop: "{{ tailscale_split_dns | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: >-
+        (tailscale_split_dns_current.json | default({}, true))[item.key] | default([], true) | sort
+        != item.value | sort
+
+    # PATCH only changes the domains it is given and keeps the rest.
+    - name: Update split DNS
+      when: tailscale_split_dns_changes | default({}) | length > 0
+      ansible.builtin.uri:
+        url: "{{ tailscale_split_dns_url }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ tailscale_api_key }}"
+        body_format: json
+        body: "{{ tailscale_split_dns_changes }}"
+      no_log: true
+      changed_when: true
+
+    - name: Report split DNS
+      ansible.builtin.debug:
+        msg: >-
+          Split DNS {{ 'updated' if tailscale_split_dns_changes | default({}) | length > 0 else 'already up to date' }}:
+          {% for d, ns in tailscale_split_dns.items() %}{{ d }} -> {{ ns | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}

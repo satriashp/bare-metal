@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: satriashp
+  description: Install Tailscale and run the node as a subnet router
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+    - name: Ubuntu
+    - name: EL
+dependencies: []

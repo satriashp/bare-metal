@@ -1,0 +1,14 @@
+---
+- name: Add tailscale yum repository
+  ansible.builtin.get_url:
+    url: >-
+      {{ 'https://pkgs.tailscale.com/stable/fedora/tailscale.repo'
+         if ansible_facts['distribution'] == 'Fedora'
+         else 'https://pkgs.tailscale.com/stable/rhel/' ~ ansible_facts['distribution_major_version'] ~ '/tailscale.repo' }}
+    dest: /etc/yum.repos.d/tailscale.repo
+    mode: "0644"
+
+- name: Install tailscale
+  ansible.builtin.dnf:
+    name: tailscale
+    state: present

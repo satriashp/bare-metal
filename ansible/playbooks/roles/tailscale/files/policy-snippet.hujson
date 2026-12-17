@@ -1,0 +1,12 @@
+// Merge into the tailnet policy: https://login.tailscale.com/admin/acls
+// Nodes tagged tag:subnet-router get these routes approved automatically.
+{
+  "tagOwners": {
+    "tag:subnet-router": ["autogroup:admin"],
+  },
+  "autoApprovers": {
+    "routes": {
+      "10.0.0.0/16": ["tag:subnet-router"],
+    },
+  },
+}
