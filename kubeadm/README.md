@@ -12,6 +12,38 @@ sudo kubeadm init --config init.yaml
 
 sudo kubeadm join --config join.yaml
 
+## Create a new join token
+
+Bootstrap tokens expire after 24h by default. If `kubeadm join` fails with an expired/invalid token, create a new one on the control-plane node:
+
+```bash
+# list existing tokens (and their expiry)
+sudo kubeadm token list
+
+# create a new token and print the full join command
+sudo kubeadm token create --print-join-command
+# output: kubeadm join k8s.satriashp.site:6443 --token <token> --discovery-token-ca-cert-hash sha256:<hash>
+
+# optional: custom TTL (0 = never expires, not recommended)
+sudo kubeadm token create --ttl 2h --print-join-command
+```
+
+Then put the new `token` and `caCertHashes` values into `join.yaml`.
+
+The CA cert hash doesn't change unless the cluster CA is regenerated. To get it on its own:
+
+```bash
+openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt \
+  | openssl rsa -pubin -outform der 2>/dev/null \
+  | openssl dgst -sha256 -hex | sed 's/^.* /sha256:/'
+```
+
+Delete a token when it's no longer needed:
+
+```bash
+sudo kubeadm token delete <token>
+```
+
 ## Approve kubelet CSR (Certificate Signing Requests)
 
 Test connection to kubernetes cluster, then approve CSR request from kubelet
