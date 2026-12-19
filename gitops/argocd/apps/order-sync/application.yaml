@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: order-sync
+  annotations:
+    # After namespaces (0), longhorn (4) and the CNPG operator (5).
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  project: bare-metal
+  source:
+    # Private repo: Argo CD reads it with the deploy key in Secret "repo-zolo".
+    path: deploy/k8s
+    repoURL: git@github.com:satriashp/zolo.git
+    targetRevision: main
+
+  destination:
+    name: "in-cluster"
+    namespace: zolo
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

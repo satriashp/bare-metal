@@ -14,3 +14,4 @@ resources:
   - jenkins/application.yaml
   - casaos/application.yaml
   - todo/application.yaml
+  - order-sync/application.yaml
