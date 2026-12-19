@@ -19,3 +19,23 @@
 # Install crictl
 - name: Install crictl
   ansible.builtin.include_tasks: crictl.yaml
+
+# Ubuntu 26.04 AppArmor fix: see files/cri-containerd.apparmor.d for details.
+- name: Install patched containerd AppArmor profile
+  ansible.builtin.copy:
+    src: cri-containerd.apparmor.d
+    dest: /etc/apparmor.d/cri-containerd.apparmor.d
+    owner: root
+    group: root
+    mode: "0644"
+  register: cri_apparmor_profile
+  when: ansible_facts.apparmor.status | default('disabled') == 'enabled'
+  tags: [apparmor]
+
+# -r replaces the loaded profile in place; running containers switch to the
+# new rules immediately, no container or node restart needed.
+- name: Load patched profile into the kernel
+  ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d
+  when: cri_apparmor_profile is changed
+  changed_when: true
+  tags: [apparmor]
